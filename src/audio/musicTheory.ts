@@ -54,17 +54,38 @@ function pitchClass(midi: number): number {
 const INTERVAL_HISTORY_SIZE = Math.floor(INTERVALS.length / 2); // 6
 let intervalHistory: IntervalDefinition[] = [];
 
-export function getRandomIntervalDefinition(): IntervalDefinition {
-  const excluded = new Set(intervalHistory);
-  const pool = INTERVALS.filter(i => !excluded.has(i));
+export function getRandomIntervalDefinition(
+  disabledIds?: ReadonlySet<string>,
+): IntervalDefinition {
+  let enabled = disabledIds?.size
+    ? INTERVALS.filter(i => !disabledIds.has(String(i.id)))
+    : INTERVALS;
+  if (enabled.length === 0) enabled = INTERVALS;
+
+  intervalHistory = intervalHistory.filter(i => enabled.includes(i));
+  const historySize = Math.min(
+    INTERVAL_HISTORY_SIZE,
+    Math.floor(enabled.length / 2),
+  );
+  const excluded = new Set(
+    historySize > 0 ? intervalHistory.slice(-historySize) : [],
+  );
+  let pool = enabled.filter(i => !excluded.has(i));
+  if (pool.length === 0) pool = enabled;
+
   const chosen = pool[getRandomInt(0, pool.length - 1)]!;
-  intervalHistory.push(chosen);
-  if (intervalHistory.length > INTERVAL_HISTORY_SIZE) intervalHistory.shift();
+  intervalHistory = historySize > 0 ? [...intervalHistory, chosen] : [];
+  if (intervalHistory.length > historySize) {
+    intervalHistory = intervalHistory.slice(-historySize);
+  }
   return chosen;
 }
 
-export function createRandomIntervalQuestion(previousRootMidi?: number): IntervalQuestion {
-  const def = getRandomIntervalDefinition();
+export function createRandomIntervalQuestion(
+  previousRootMidi?: number,
+  disabledIds?: ReadonlySet<string>,
+): IntervalQuestion {
+  const def = getRandomIntervalDefinition(disabledIds);
   const highestAllowedRoot = INTERVAL_MAX_MIDI - def.semitones;
 
   const prevPC = previousRootMidi !== undefined ? pitchClass(previousRootMidi) : -1;
@@ -170,17 +191,38 @@ export interface ChordQuestion {
 const CHORD_HISTORY_SIZE = Math.floor(CHORD_QUALITIES.length / 2); // 4
 let chordHistory: ChordQuality[] = [];
 
-export function getRandomChordQuality(): ChordQuality {
-  const excluded = new Set(chordHistory);
-  const pool = CHORD_QUALITIES.filter(q => !excluded.has(q));
+export function getRandomChordQuality(
+  disabledIds?: ReadonlySet<string>,
+): ChordQuality {
+  let enabled = disabledIds?.size
+    ? CHORD_QUALITIES.filter(q => !disabledIds.has(q.id))
+    : CHORD_QUALITIES;
+  if (enabled.length === 0) enabled = CHORD_QUALITIES;
+
+  chordHistory = chordHistory.filter(q => enabled.includes(q));
+  const historySize = Math.min(
+    CHORD_HISTORY_SIZE,
+    Math.floor(enabled.length / 2),
+  );
+  const excluded = new Set(
+    historySize > 0 ? chordHistory.slice(-historySize) : [],
+  );
+  let pool = enabled.filter(q => !excluded.has(q));
+  if (pool.length === 0) pool = enabled;
+
   const chosen = pool[getRandomInt(0, pool.length - 1)]!;
-  chordHistory.push(chosen);
-  if (chordHistory.length > CHORD_HISTORY_SIZE) chordHistory.shift();
+  chordHistory = historySize > 0 ? [...chordHistory, chosen] : [];
+  if (chordHistory.length > historySize) {
+    chordHistory = chordHistory.slice(-historySize);
+  }
   return chosen;
 }
 
-export function createRandomChordQuestion(previousRootMidi?: number): ChordQuestion {
-  const quality = getRandomChordQuality();
+export function createRandomChordQuestion(
+  previousRootMidi?: number,
+  disabledIds?: ReadonlySet<string>,
+): ChordQuestion {
+  const quality = getRandomChordQuality(disabledIds);
   const maxOffset = Math.max(...quality.semitoneOffsets);
   const highestAllowedRoot = CHORD_MAX_MIDI - maxOffset;
 

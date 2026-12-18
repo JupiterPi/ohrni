@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { StatsPanel } from "../../components/StatsPanel";
 import { DetailedStatsPanel, type ItemStat } from "../../components/DetailedStatsPanel";
+import { PracticeSetToggle } from "../../components/PracticeSetToggle";
 import {
   INTERVALS,
   type IntervalDefinition,
@@ -12,7 +13,10 @@ import {
 import { playIntervalByMidi } from "../../audio/audioEngine";
 import { usePlaySpeed, intervalOptionsForSpeed } from "../../audio/PlaySpeed";
 import { getBestStreak, updateBestStreak } from "../../utils/storage";
+import { useDisabledItems } from "../../utils/useDisabledItems";
 import { useLabelLanguage } from "../../labels/LabelLanguage";
+
+const INTERVAL_IDS = INTERVALS.map(interval => String(interval.id));
 
 const GERMAN_INTERVAL_CODES: Record<number, string> = {
   0: "r1",
@@ -47,6 +51,10 @@ export function IntervalTrainer() {
 
   const { language } = useLabelLanguage();
   const { speed } = usePlaySpeed();
+  const { disabledIds, toggleDisabled } = useDisabledItems(
+    "intervals",
+    INTERVAL_IDS,
+  );
 
   const prevRootMidiRef = useRef<number | undefined>(undefined);
   const speedRef = useRef(speed);
@@ -77,7 +85,10 @@ export function IntervalTrainer() {
 
   const startNewQuestion = useCallback(
     async (playImmediately: boolean) => {
-      const q = createRandomIntervalQuestion(prevRootMidiRef.current);
+      const q = createRandomIntervalQuestion(
+        prevRootMidiRef.current,
+        disabledIds,
+      );
       prevRootMidiRef.current = q.rootMidi;
       setCurrent(q);
       setSelected(null);
@@ -96,7 +107,7 @@ export function IntervalTrainer() {
         }
       }
     },
-    [],
+    [disabledIds],
   );
 
   const handleStartSession = () => {
@@ -109,6 +120,7 @@ export function IntervalTrainer() {
 
   const handleAnswer = (interval: IntervalDefinition) => {
     if (!current || isPlaying || isCorrect !== null) return;
+    if (disabledIds.has(String(interval.id))) return;
 
     const correctNow = interval.semitones === current.intervalSemitones;
     setSelected(interval.semitones);
@@ -192,8 +204,16 @@ export function IntervalTrainer() {
     return interval.shortLabel;
   };
 
+  const practiceSetItems = INTERVALS.map(interval => ({
+    id: String(interval.id),
+    label: interval.label,
+    shortLabel: getShortLabel(interval),
+  }));
+
   const detailedStats = useMemo<ItemStat[]>(() => {
-    return INTERVALS.map(interval => {
+    return INTERVALS.filter(
+      interval => !disabledIds.has(String(interval.id)),
+    ).map(interval => {
       const key = String(interval.semitones);
       const stat = accuracyMap[key] ?? { correct: 0, total: 0 };
       const confusion = confusionMap[key] ?? {};
@@ -213,7 +233,7 @@ export function IntervalTrainer() {
         confusedWith,
       };
     });
-  }, [accuracyMap, confusionMap, language]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accuracyMap, confusionMap, language, disabledIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex h-full flex-col gap-4">
@@ -253,6 +273,13 @@ export function IntervalTrainer() {
           )}
         </div>
       </header>
+
+      <PracticeSetToggle
+        items={practiceSetItems}
+        disabledIds={disabledIds}
+        onToggle={toggleDisabled}
+        disabled={hasStarted}
+      />
 
       <div className="mt-1 grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-3">
@@ -306,6 +333,7 @@ export function IntervalTrainer() {
             </h3>
             <div className="grid grid-cols-3 gap-2 text-xs md:grid-cols-4 md:text-sm">
               {INTERVALS.map(interval => {
+                const isDisabled = disabledIds.has(String(interval.id));
                 const isSelected = selected === interval.semitones;
                 const isTheCorrect =
                   current &&
@@ -326,8 +354,9 @@ export function IntervalTrainer() {
                   <Button
                     key={interval.id}
                     size="md"
-                    variant={variant}
-                    disabled={!answerable}
+                    variant={isDisabled ? "ghost" : variant}
+                    disabled={!answerable || isDisabled}
+                    className={isDisabled ? "line-through decoration-slate-600" : ""}
                     onClick={() => handleAnswer(interval)}
                   >
                     <span className="font-mono text-[0.8rem] md:text-xs">

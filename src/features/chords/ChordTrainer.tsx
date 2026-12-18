@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { StatsPanel } from "../../components/StatsPanel";
 import { DetailedStatsPanel, type ItemStat } from "../../components/DetailedStatsPanel";
+import { PracticeSetToggle } from "../../components/PracticeSetToggle";
 import {
   CHORD_QUALITIES,
   type ChordQuality,
@@ -13,7 +14,10 @@ import {
 import { playChordByMidi } from "../../audio/audioEngine";
 import { usePlaySpeed, chordOptionsForSpeed } from "../../audio/PlaySpeed";
 import { getBestStreak, updateBestStreak } from "../../utils/storage";
+import { useDisabledItems } from "../../utils/useDisabledItems";
 import { useLabelLanguage } from "../../labels/LabelLanguage";
+
+const CHORD_IDS = CHORD_QUALITIES.map(quality => quality.id);
 
 const GERMAN_CHORD_CODES: Record<string, string> = {
   maj: "D",
@@ -44,6 +48,10 @@ export function ChordTrainer() {
 
   const { language } = useLabelLanguage();
   const { speed } = usePlaySpeed();
+  const { disabledIds, toggleDisabled } = useDisabledItems(
+    "chords",
+    CHORD_IDS,
+  );
 
   const prevRootMidiRef = useRef<number | undefined>(undefined);
   const speedRef = useRef(speed);
@@ -72,7 +80,10 @@ export function ChordTrainer() {
 
   const startNewQuestion = useCallback(
     async (playImmediately: boolean) => {
-      const q = createRandomChordQuestion(prevRootMidiRef.current);
+      const q = createRandomChordQuestion(
+        prevRootMidiRef.current,
+        disabledIds,
+      );
       prevRootMidiRef.current = q.rootMidi;
       setCurrent(q);
       setSelectedId(null);
@@ -91,7 +102,7 @@ export function ChordTrainer() {
         }
       }
     },
-    [],
+    [disabledIds],
   );
 
   const handleStartSession = () => {
@@ -104,6 +115,7 @@ export function ChordTrainer() {
 
   const handleAnswer = (quality: ChordQuality) => {
     if (!current || isPlaying || isCorrect !== null) return;
+    if (disabledIds.has(quality.id)) return;
 
     const correctNow = quality.id === current.quality.id;
     setSelectedId(quality.id);
@@ -185,8 +197,16 @@ export function ChordTrainer() {
     return language === "de" && germanCode ? germanCode : quality.label;
   };
 
+  const practiceSetItems = CHORD_QUALITIES.map(quality => ({
+    id: quality.id,
+    label: quality.label,
+    shortLabel: getChordShortLabel(quality),
+  }));
+
   const detailedStats = useMemo<ItemStat[]>(() => {
-    return CHORD_QUALITIES.map(quality => {
+    return CHORD_QUALITIES.filter(
+      quality => !disabledIds.has(quality.id),
+    ).map(quality => {
       const key = quality.id;
       const stat = accuracyMap[key] ?? { correct: 0, total: 0 };
       const confusion = confusionMap[key] ?? {};
@@ -206,7 +226,7 @@ export function ChordTrainer() {
         confusedWith,
       };
     });
-  }, [accuracyMap, confusionMap, language]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accuracyMap, confusionMap, language, disabledIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex h-full flex-col gap-4">
@@ -246,6 +266,13 @@ export function ChordTrainer() {
           )}
         </div>
       </header>
+
+      <PracticeSetToggle
+        items={practiceSetItems}
+        disabledIds={disabledIds}
+        onToggle={toggleDisabled}
+        disabled={hasStarted}
+      />
 
       <div className="mt-1 grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex flex-col gap-3">
@@ -300,6 +327,7 @@ export function ChordTrainer() {
             </h3>
             <div className="grid grid-cols-3 gap-2 text-xs md:grid-cols-3 md:text-sm">
               {CHORD_QUALITIES.map(quality => {
+                const isDisabled = disabledIds.has(quality.id);
                 const isSelected = selectedId === quality.id;
                 const isTheCorrect =
                   current &&
@@ -326,8 +354,9 @@ export function ChordTrainer() {
                   <Button
                     key={quality.id}
                     size="md"
-                    variant={variant}
-                    disabled={!answerable}
+                    variant={isDisabled ? "ghost" : variant}
+                    disabled={!answerable || isDisabled}
+                    className={isDisabled ? "line-through decoration-slate-600" : ""}
                     onClick={() => handleAnswer(quality)}
                   >
                     <span className="text-xs md:text-sm">{labelToShow}</span>

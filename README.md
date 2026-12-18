@@ -26,6 +26,9 @@ Ohrni is a tiny ear training playground — named after *Ornithology* and the Ge
 - **German label option**
   Toggle between English and German interval/chord abbreviations (e.g. *g3* instead of M3, *D* instead of Major).
 
+- **Practice set**
+  Turn individual intervals or chord qualities on or off. Disabled items are never asked and can't be chosen as answers; your selection is saved in the browser.
+
 - **Zero pressure**
   No accounts, no leaderboards. Best streak is stored locally in your browser.
 
